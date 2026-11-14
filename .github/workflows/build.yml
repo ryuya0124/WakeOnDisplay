@@ -17,7 +17,7 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@1.90.0
         with:
           components: clippy,rustfmt
@@ -41,7 +41,7 @@ jobs:
           - arch: arm64
             target: aarch64-pc-windows-msvc
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@1.90.0
         with:
           targets: ${{ matrix.target }}
@@ -54,7 +54,7 @@ jobs:
         run: cargo build --release --target ${{ matrix.target }}
       - name: Package NSIS installer
         run: cargo packager --release --target ${{ matrix.target }} --formats nsis
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-${{ matrix.arch }}
           path: dist/*.exe
@@ -67,7 +67,7 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@1.90.0
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -123,7 +123,7 @@ jobs:
           xcrun stapler validate "$mountpoint/WakeOnDisplay.app"
           codesign --verify --deep --strict --verbose=2 "$mountpoint/WakeOnDisplay.app"
           spctl --assess --type execute --verbose=2 "$mountpoint/WakeOnDisplay.app"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-universal
           path: dist/*.dmg
