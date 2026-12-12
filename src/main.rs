@@ -9,7 +9,7 @@ mod wol;
 use anyhow::{Context, Result};
 use autostart::AutoStart;
 use single_instance::SingleInstance;
-use std::path::Path;
+use std::sync::Arc;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 use winit::application::ApplicationHandler;
@@ -22,11 +22,12 @@ const APP_NAME: &str = "WakeOnDisplay";
 #[derive(Debug)]
 enum UserEvent {
     Menu(MenuEvent),
-    ListenerFailed(String),
+    Listener(wol::Event),
 }
 
 struct TrayState {
     _tray: TrayIcon,
+    listener_status: MenuItem,
     auto_start: AutoStart,
     auto_start_item: CheckMenuItem,
     open_scripts_item: MenuItem,
@@ -36,6 +37,7 @@ struct TrayState {
 #[derive(Default)]
 struct WakeOnDisplayApp {
     tray: Option<TrayState>,
+    last_event: Option<wol::Event>,
 }
 
 impl WakeOnDisplayApp {
@@ -46,6 +48,7 @@ impl WakeOnDisplayApp {
             false
         });
 
+        let listener_status = MenuItem::new("待受を開始しています…", false, None);
         let auto_start_item = CheckMenuItem::new("自動起動", true, enabled, None);
         let open_scripts_item = MenuItem::new("スクリプトフォルダを開く", true, None);
         let quit_item = MenuItem::new("終了", true, None);
@@ -53,6 +56,7 @@ impl WakeOnDisplayApp {
         let second_separator = PredefinedMenuItem::separator();
         let menu = Menu::new();
         menu.append_items(&[
+            &listener_status,
             &auto_start_item,
             &first_separator,
             &open_scripts_item,
@@ -67,8 +71,12 @@ impl WakeOnDisplayApp {
             .build()
             .context("トレイアイコンを作成できません")?;
 
+        if let Some(state) = self.last_event {
+            listener_status.set_text(state.label());
+        }
         self.tray = Some(TrayState {
             _tray: tray,
+            listener_status,
             auto_start,
             auto_start_item,
             open_scripts_item,
@@ -116,7 +124,12 @@ impl ApplicationHandler<UserEvent> for WakeOnDisplayApp {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         match event {
             UserEvent::Menu(event) => self.handle_menu(event_loop, event),
-            UserEvent::ListenerFailed(message) => platform::show_error("WoL待受エラー", &message),
+            UserEvent::Listener(state) => {
+                self.last_event = Some(state);
+                if let Some(tray) = &self.tray {
+                    tray.listener_status.set_text(state.label());
+                }
+            }
         }
     }
 
@@ -161,28 +174,24 @@ fn init_logging() -> Result<tracing_appender::non_blocking::WorkerGuard> {
     Ok(guard)
 }
 
-fn start_listener(proxy: EventLoopProxy<UserEvent>) {
+fn start_listener(proxy: EventLoopProxy<UserEvent>) -> Result<()> {
     std::thread::Builder::new()
         .name("wol-listener".into())
         .spawn(move || {
-            if let Err(error) = wol::listen(|| {
-                if let Err(error) = platform::wake_display() {
-                    tracing::error!(%error, "ディスプレイを復帰できません");
+            wol::listen(|event| {
+                if proxy.send_event(UserEvent::Listener(event)).is_err() {
+                    return false;
                 }
-                std::thread::spawn(scripts::execute_startup_scripts);
-            }) {
-                let message = if error.kind() == std::io::ErrorKind::AddrInUse {
-                    format!(
-                        "Wake-on-LANの待受ポート (UDP:{}) は既に使用されています。\n{error}",
-                        wol::WOL_PORT
-                    )
-                } else {
-                    format!("Wake-on-LANの待受を開始できません。\n{error}")
-                };
-                let _ = proxy.send_event(UserEvent::ListenerFailed(message));
-            }
-        })
-        .expect("WoL listener thread must start");
+                if event == wol::Event::Received {
+                    if let Err(error) = platform::wake_display() {
+                        tracing::error!(%error, "ディスプレイを復帰できません");
+                    }
+                    scripts::start();
+                }
+                true
+            });
+        })?;
+    Ok(())
 }
 
 fn instance_name() -> Result<String> {
@@ -207,10 +216,10 @@ fn main() -> Result<()> {
 
     let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
     let menu_proxy = event_loop.create_proxy();
-    MenuEvent::set_event_handler(Some(move |event| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event| {
         let _ = menu_proxy.send_event(UserEvent::Menu(event));
-    }));
-    start_listener(event_loop.create_proxy());
+    })));
+    start_listener(event_loop.create_proxy())?;
 
     let mut app = WakeOnDisplayApp::default();
     tracing::info!(
@@ -222,6 +231,3 @@ fn main() -> Result<()> {
     drop(instance);
     Ok(())
 }
-
-#[allow(dead_code)]
-fn _assert_path(_: &Path) {}

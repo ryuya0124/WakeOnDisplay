@@ -38,9 +38,18 @@ fn spawn_hidden(program: &str, args: &[&str]) -> Result<()> {
         command.creation_flags(0x0800_0000);
     }
 
-    command
+    let mut child = command
         .spawn()
         .with_context(|| format!("{program} を起動できません"))?;
+    std::thread::Builder::new()
+        .name("wake-result".into())
+        .spawn(move || match child.wait() {
+            Ok(status) if !status.success() => {
+                tracing::warn!(%status,"復帰コマンドが異常終了しました")
+            }
+            Err(error) => tracing::warn!(%error,"復帰コマンドの終了を確認できません"),
+            _ => {}
+        })?;
     Ok(())
 }
 

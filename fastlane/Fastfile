@@ -1,21 +1,21 @@
-# Fastfile - macOS Developer ID証明書のセットアップとビルド自動化
-#
-# 使用方法:
-#   fastlane mac setup_certificates  - 証明書をキーチェーンにインストール
-#
-# CI環境では環境変数 MATCH_PASSWORD と MATCH_GIT_BASIC_AUTHORIZATION が必要
-
 default_platform(:mac)
 
+SIGNING_IDENTITY = 'Developer ID Application: ryuya watanabe (FZ35ZF3CZV)'
+PROJECT_ROOT = File.expand_path('..', __dir__)
+
+def current_signing_identity
+  sh('/usr/bin/ruby', File.join(PROJECT_ROOT, 'fastlane', 'select-signing-identity.rb'),
+     SIGNING_IDENTITY, log: false).strip
+end
+
 platform :mac do
-  desc "Developer ID証明書をセットアップ"
+  desc 'Install the Developer ID certificate managed by match'
   lane :setup_certificates do
-    if ENV["CI"]
-      keychain_name = "ci_keychain"
-      keychain_password = ENV["MATCH_PASSWORD"]
+    if ENV['CI']
+      keychain_name = 'ci_keychain'
+      keychain_password = ENV.fetch('MATCH_PASSWORD')
       keychain_path = File.expand_path("~/Library/Keychains/#{keychain_name}-db")
 
-      # キーチェーンを作成
       create_keychain(
         name: keychain_name,
         password: keychain_password,
@@ -25,37 +25,28 @@ platform :mac do
         lock_when_sleeps: false,
         add_to_search_list: true
       )
-
-      # matchで証明書をインストール
-      # verbose: trueでデバッグ情報を出力
       match(
-        type: "developer_id",
-        platform: "macos",
+        type: 'developer_id',
+        platform: 'macos',
         readonly: true,
         skip_provisioning_profiles: true,
         keychain_name: keychain_name,
-        keychain_password: keychain_password,
-        verbose: true
+        keychain_password: keychain_password
       )
-
-      # パーティションリストを設定
-      begin
-        sh("security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k '#{keychain_password}' '#{keychain_path}'")
-      rescue => e
-        UI.important("Partition list setting skipped: #{e.message}")
-      end
-
-      # デバッグ: キーチェーンの内容を確認
-      sh("security find-identity -v -p codesigning '#{keychain_path}'", log: true) rescue nil
+      sh('security', 'set-key-partition-list', '-S', 'apple-tool:,apple:,codesign:',
+         '-s', '-k', keychain_password, keychain_path, log: false)
     else
-      match(
-        type: "developer_id",
-        platform: "macos",
-        readonly: true,
-        skip_provisioning_profiles: true
-      )
+      match(type: 'developer_id', platform: 'macos', readonly: true, skip_provisioning_profiles: true)
     end
+  end
 
-    UI.success("Developer ID証明書のセットアップが完了しました")
+  desc "Select the newest installed Developer ID identity for cargo-packager"
+  lane :configure_signing do
+    manifest = File.join(PROJECT_ROOT, "Cargo.toml")
+    original = File.read(manifest)
+    updated = original.sub(%(signing-identity = "#{SIGNING_IDENTITY}"),
+                           %(signing-identity = "#{current_signing_identity}"))
+    UI.user_error!("Missing signing identity in Cargo.toml") if updated == original
+    File.write(manifest, updated)
   end
 end

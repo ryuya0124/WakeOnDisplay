@@ -1,6 +1,6 @@
 # WakeOnDisplay
 
-ディスプレイだけがスリープしているPCを、Wake-on-LAN（WoL）のマジックパケットで復帰させる軽量なトレイ常駐アプリです。
+PC本体が起動したまま画面だけが消えているとき、Wake-on-LAN（WoL）のマジックパケットを受け取って画面を点灯する常駐アプリです。本体のスリープ中や電源オフ時にはアプリは動作しません。画面ロックは解除しません。
 
 ## 特徴
 
@@ -20,6 +20,14 @@
 
 起動するとWindowsではタスクトレイ、macOSではメニューバーにアイコンが表示され、UDPポート9で待受を開始します。
 
+## 使い方
+
+1. PC本体がスリープしないように設定し、画面の自動消灯を有効にします。
+2. アプリを起動し、アイコンのメニューに「待受中（UDP 9）」と表示されることを確認します。受信許可を求められた場合は信頼できるネットワークで許可します。
+3. 同じLAN内の送信機から、このPCのネットワークアダプターのMACアドレスを指定して、IPv4のUDPポート9へ送信します。Macでは `networksetup -listallhardwareports` の該当ポートのアドレスを使えます。
+
+「WoL 受信済み」は宛先が一致したことを示します。画面の点灯を検出する表示ではありません。連続送信による重複を防ぐため、復帰処理から2秒未満の再受信は無視します。ポート使用中や受信エラー時は5秒ごとに待受を再試行します。
+
 ## トレイメニュー
 
 - **自動起動**: ログイン時の自動起動を切り替えます。
@@ -35,11 +43,11 @@
 - Windows: `.ps1`, `.bat`, `.cmd`
 - macOS: `.sh`, `.applescript`, `.scpt`
 
-セキュリティ上の制約:
+WoLには送信者の認証がありません。信頼できるLANに受信を限定し、外部から実行されて困る処理は置かないでください。
 
 - シンボリックリンクとフォルダ外のファイルは実行しません。
 - rootまたは管理者権限で起動中はユーザースクリプトを実行しません。
-- 各スクリプトは60秒でタイムアウトします。
+- 各スクリプトは60秒でタイムアウトします。標準出力と標準エラーの記録は各16 KiBまでです。
 - 多重実行を防ぎ、WoL受信後30秒間は再実行しません。
 
 ## ディスプレイ復帰方法
@@ -47,29 +55,11 @@
 - Windows: PowerShellからCaps Lockを2回送信します。
 - macOS: `caffeinate -u -t 20` を実行します。
 
-## 開発
-
-Rust 1.90以降が必要です。
-
-```bash
-cargo test --all-targets
-cargo run
-```
-
-配布物の生成には[cargo-packager](https://github.com/crabnebula-dev/cargo-packager)を使います。
-
-```bash
-cargo install cargo-packager --version 0.11.8 --locked
-cargo build --release
-cargo packager --release --formats dmg  # macOS
-cargo packager --release --formats nsis # Windows
-```
-
-タグ `v*` をpushすると、GitHub ActionsがWindows x64/ARM64とmacOS Universalの配布物をビルドし、GitHub Releaseへ公開します。macOSのDeveloper ID証明書はFastlane Matchで取得し、署名とApple公証を行います。
-
 ## ログとデータ
 
 ログ、スクリプト、ロックファイルはユーザーデータフォルダ内の `wakeondisplay` に保存されます。Electron版と同じ保存先なので既存のユーザースクリプトも引き継がれます。アンインストールしてもユーザースクリプトは自動削除しません。
+
+[開発・ビルド手順](DEVELOPMENT.md)
 
 ## ライセンス
 

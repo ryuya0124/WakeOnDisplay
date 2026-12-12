@@ -21,7 +21,15 @@ For _fastlane_ installation instructions, see [Installing _fastlane_](https://do
 [bundle exec] fastlane mac setup_certificates
 ```
 
-Developer ID証明書をセットアップ
+Install the Developer ID certificate managed by match
+
+### mac configure_signing
+
+```sh
+[bundle exec] fastlane mac configure_signing
+```
+
+Select the newest installed Developer ID identity for cargo-packager
 
 ----
 
