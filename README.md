@@ -1,5 +1,9 @@
 # WakeOnDisplay
 
+[![GitHub stars](https://img.shields.io/github/stars/ryuya0124/WakeOnDisplay?style=flat-square&color=e0a500)](https://github.com/ryuya0124/WakeOnDisplay/stargazers)
+[![GitHub release downloads](https://img.shields.io/github/downloads/ryuya0124/WakeOnDisplay/total?style=flat-square&color=007ec6)](https://github.com/ryuya0124/WakeOnDisplay/releases)
+[![GitHub release](https://img.shields.io/github/v/release/ryuya0124/WakeOnDisplay?style=flat-square&color=2da44e)](https://github.com/ryuya0124/WakeOnDisplay/releases/latest)
+
 PC本体が起動したまま画面だけが消えているとき、Wake-on-LAN（WoL）のマジックパケットを受け取って画面を点灯する常駐アプリです。本体のスリープ中や電源オフ時にはアプリは動作しません。画面ロックは解除しません。
 
 ## 特徴
